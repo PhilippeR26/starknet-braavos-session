@@ -1,35 +1,32 @@
 "use client";
 import { counterAbi } from "@/app/contracts/abis/counter-abi";
 import styles from '@/app/page.module.css'
-import { CounterContractAddress, myFrontendProviders } from "@/utils/constants";
+import { addrSTRK, CounterContractAddress, myFrontendProviders } from "@/utils/constants";
 import { formatBalance, minutesToTimeWithSeconds } from "@/utils/utils";
 import { Box, Center, Text, VStack, Button } from "@chakra-ui/react";
 import { SquareMinus, SquarePlus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Contract, num, type Call, type EstimateFeeResponseOverhead, type SuccessfulTransactionReceiptResponse } from "starknet";
-import { requestSessionAccount } from "@/braavos-session";
+import { cairo, Contract, num, type Call, type Signature, type SuccessfulTransactionReceiptResponse } from "starknet";
+import { getGasSponsoredSessionTx, signGasSponsoredSessionRequest } from "@/braavos-session";
 import { useStoreWallet } from "../ConnectWallet/walletContext";
 import { useFrontendProvider } from "../provider/providerContext";
-import type { SessionAccountRequest } from "@/braavos-session/types";
-import type { SessionAccount } from "@/braavos-session/sessionAccount";
+import type { GasSponsoredSessionSignatureRequest, GasSponsoredSessionTransactionRequest } from "@/braavos-session/types";
 import { DisplayTxH } from "./DisplayTxH";
+import { sessionActionSponsoredTx } from "@/app/server/sponsoredTx";
 
 
 const maxFee: bigint = (2n * 10n ** 17n); // session fees in fri
 const durationInMinutes: number = 5; // session duration in minutes
 
 export default function SponsoredSession() {
-    const {
-        myWalletAccount,
-    } = useStoreWallet();
-    const {
-        currentFrontendProviderIndex
-
-    } = useFrontendProvider();
+    const { myWalletAccount } = useStoreWallet();
+    const { currentFrontendProviderIndex } = useFrontendProvider();
     const myProvider = myFrontendProviders[currentFrontendProviderIndex];
 
     const [isSessionSigned, setIsSessionSigned] = useState<boolean>(false);
-    const [sessionAccount, setSessionAccount] = useState<SessionAccount | undefined>(undefined);
+
+    const [sessionGSRequest, setSessionGSRequest] = useState<GasSponsoredSessionSignatureRequest | undefined>(undefined);
+    const [signature, setSignature] = useState<Signature | undefined>(undefined);
     const [dateEndSession, setDateEndSession] = useState<number | undefined>(undefined);
     const [counter, setCounter] = useState<bigint>(0n);
     const [remainingTime, setRemainingTime] = useState<number>(0);
@@ -41,16 +38,23 @@ export default function SponsoredSession() {
     const contract = new Contract({ abi: counterAbi, address: CounterContractAddress });
 
     async function increase() {
-        if (contract !== undefined) {
+        if (contract !== undefined && myWalletAccount !== undefined) {
             setIsNewTxAuthorized(false);
             const increaseCall: Call = contract?.populate("increase", []);
             try {
                 console.log("try to increase...")
-                if (sessionAccount) {
-                    console.log("Increase...")
-                    const estimationFees: EstimateFeeResponseOverhead = await sessionAccount.estimateInvokeFee(increaseCall);
-                    console.log("estimationFees =", estimationFees);
-                    const res = await sessionAccount.execute(increaseCall);
+                if (signature) {
+                    console.log("Increase...");
+                    const request: GasSponsoredSessionTransactionRequest = {
+                        calls: [increaseCall],
+                        ...sessionGSRequest!,
+                        gsSessionSignature: signature,
+                        sessionAccountAddress: myWalletAccount.address
+                    }
+                    const sessionCall: Call = await getGasSponsoredSessionTx(request);
+                    const res = await sessionActionSponsoredTx(sessionCall);
+
+                    // const res = await sessionAccount.execute(increaseCall);
                     console.log("increase", { res });
                     setTxText("Inc " + counter + " " + num.toHex64(res.transaction_hash) + "\n" + txText);
                     const txR = await myProvider.waitForTransaction(res.transaction_hash, { retryInterval: 2000 });
@@ -74,17 +78,24 @@ export default function SponsoredSession() {
     }
 
     async function decrease() {
-        if (contract !== undefined) {
+        if (contract !== undefined && myWalletAccount !== undefined) {
             setIsNewTxAuthorized(false);
             const decreaseCall: Call = contract.populate("decrease", []);
             try {
                 console.log("try to decrease...")
-                if (sessionAccount) {
-                    console.log("Decrease...")
-                    const estimationFees = await sessionAccount.estimateInvokeFee(decreaseCall);
-                    console.log("estimationFees", estimationFees);
-                    const res = await sessionAccount.execute(decreaseCall);
-                    console.log("decrease", { res });
+                if (signature) {
+                    console.log("Increase...");
+                    const request: GasSponsoredSessionTransactionRequest = {
+                        calls: [decreaseCall],
+                        ...sessionGSRequest!,
+                        gsSessionSignature: signature,
+                        sessionAccountAddress: myWalletAccount.address
+                    }
+                    const sessionCall: Call = await getGasSponsoredSessionTx(request);
+                    const res = await sessionActionSponsoredTx(sessionCall);
+
+                    // const res = await sessionAccount.execute(increaseCall);
+                    console.log("increase", { res });
                     setTxText("Dec " + counter + " " + num.toHex64(res.transaction_hash) + "\n" + txText);
                     const txR = await myProvider.waitForTransaction(res.transaction_hash, { retryInterval: 2000 });
                     setIsNewTxAuthorized(true);
@@ -116,10 +127,10 @@ export default function SponsoredSession() {
                 const endDate: number = beforeDate.getTime();
                 console.log("endDate:", endDate);
                 setDateEndSession(endDate);
-                const sessionRequest: SessionAccountRequest = {
+                const sessionGSRequest: GasSponsoredSessionSignatureRequest = {
+                    callerAddress: process.env.NEXT_PUBLIC_SPONSOR_ACCOUNT_ADDRESS ?? "",
                     executeAfter: new Date(0),
                     executeBefore: beforeDate, // Date type
-                    strkGasLimit: maxFee.toString(),
                     requestedMethods: [
                         {
                             contractAddress: CounterContractAddress,
@@ -130,20 +141,25 @@ export default function SponsoredSession() {
                             entrypoint: "decrease",
                         }
                     ],
-                    spendingLimits: [],
+                    spendingLimits: [
+                        {
+                            tokenAddress: addrSTRK,
+                            amount: cairo.uint256(maxFee),
+                        }
+                    ],
                 };
 
-                console.log({ sessionRequest });
-                const sessionAccount = await requestSessionAccount(
-                    myProvider,
+                console.log({ sessionGSRequest });
+                setSessionGSRequest(sessionGSRequest);
+                setSignature(await signGasSponsoredSessionRequest(
                     myWalletAccount,
-                    sessionRequest
-                );
-                setSessionAccount(sessionAccount);
-                console.log("sessionAccount Created");
+                    sessionGSRequest
+                ));
+                console.log("signature Created");
                 setIsSessionSigned(true);
             }
         }
+        console.log("init sponsored...");
         sessionReq().catch(console.error);
         return () => { }
     },
@@ -186,7 +202,7 @@ export default function SponsoredSession() {
                         <VStack>
                             <Text textAlign={"center"}>
                                 <br></br>
-                                Session using fees from your own account.
+                                Session with sponsored fees.
                                 <br></br>
                                 Remaining fees in this session : {" "}
                                 <span className={remainingFee < (10n ** 13n) ? styles.red : ""}>

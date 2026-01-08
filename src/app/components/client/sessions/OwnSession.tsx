@@ -19,13 +19,8 @@ const maxFee: bigint = (2n * 10n ** 17n); // session fees in fri
 const durationInMinutes: number = 5; // session duration in minutes
 
 export default function OwnSession() {
-    const {
-        myWalletAccount,
-    } = useStoreWallet();
-    const {
-        currentFrontendProviderIndex
-
-    } = useFrontendProvider();
+    const { myWalletAccount } = useStoreWallet();
+    const { currentFrontendProviderIndex } = useFrontendProvider();
     const myProvider = myFrontendProviders[currentFrontendProviderIndex];
 
     const [isSessionSigned, setIsSessionSigned] = useState<boolean>(false);

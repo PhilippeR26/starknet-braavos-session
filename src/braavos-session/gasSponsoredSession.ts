@@ -1,4 +1,4 @@
-import { Signature, AccountInterface, Call, TypedData, hash } from "starknet";
+import { Signature, AccountInterface, Call, TypedData, hash, type WalletAccount, type WalletAccountV5 } from "starknet";
 import {
     GasSponsoredSessionSignatureRequest,
     GasSponsoredSessionTransactionRequest,
@@ -33,16 +33,16 @@ const getGasSponsoredSessionRequestTypedData = (
                     ),
                     ...(version === "v2" &&
                         method.calldataValidations && {
-                            "Calldata Validations": method.calldataValidations.map(
-                                validation => {
-                                    return {
-                                        "Validation Type": validation.validationType,
-                                        Offset: validation.offset,
-                                        Value: validation.value,
-                                    };
-                                }
-                            ),
-                        }),
+                        "Calldata Validations": method.calldataValidations.map(
+                            validation => {
+                                return {
+                                    "Validation Type": validation.validationType,
+                                    Offset: validation.offset,
+                                    Value: validation.value,
+                                };
+                            }
+                        ),
+                    }),
                 };
             }),
             "Spending Limits": request.spendingLimits.map(limit => {
@@ -56,7 +56,7 @@ const getGasSponsoredSessionRequestTypedData = (
 };
 
 const signGasSponsoredSessionRequest = async (
-    account: AccountInterface,
+    account: WalletAccount | WalletAccountV5,
     request: GasSponsoredSessionSignatureRequest,
     version: "v1" | "v2" = "v1"
 ): Promise<Signature> => {

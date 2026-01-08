@@ -16,6 +16,7 @@ import {
     EstimateFeeResponseOverhead,
     type RpcProvider,
     type WalletAccountV5,
+    type WalletAccount,
 } from "starknet";
 import { SessionAccountRequest, SessionInfo, SessionSignatureRequest } from "./types";
 import { getStarkKey, utils } from "@scure/starknet";
@@ -57,16 +58,16 @@ const getSessionRequestTypedData = (
                     ),
                     ...(version === "v2" &&
                         method.calldataValidations && {
-                            "Calldata Validations": method.calldataValidations.map(
-                                validation => {
-                                    return {
-                                        "Validation Type": validation.validationType,
-                                        Offset: validation.offset,
-                                        Value: validation.value,
-                                    };
-                                }
-                            ),
-                        }),
+                        "Calldata Validations": method.calldataValidations.map(
+                            validation => {
+                                return {
+                                    "Validation Type": validation.validationType,
+                                    Offset: validation.offset,
+                                    Value: validation.value,
+                                };
+                            }
+                        ),
+                    }),
                 };
             }),
             "Spending Limits": request.spendingLimits.map(limit => {
@@ -147,7 +148,7 @@ export class SessionAccount extends Account {
 
 const requestSessionAccount = async (
     provider: RpcProvider,
-    account: WalletAccountV5,
+    account: WalletAccount | WalletAccountV5,
     request: SessionAccountRequest,
     sessionKeyVersion: "v1" | "v2" = "v1"
 ): Promise<SessionAccount> => {

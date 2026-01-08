@@ -1,8 +1,9 @@
 "use client";
 
-import { Box, Center, HStack, Button} from "@chakra-ui/react";
+import { Box, Center, HStack, Button } from "@chakra-ui/react";
 import { useState } from "react";
-import OwnSession from "./Sessions/OwnSession";
+import OwnSession from "./sessions/OwnSession";
+import SponsoredSession from "./sessions/SponsoredSession";
 // import OwnSession from "./Sessions/OwnSession";
 
 export default function SessionManager() {
@@ -11,7 +12,7 @@ export default function SessionManager() {
     return (
         <Box
             pt="4"
-            
+
             mb={55}
             pb={3}
         >
@@ -43,11 +44,11 @@ export default function SessionManager() {
             ) : (<>
                 {choice == 1 ? (
                     <>
-                         <OwnSession></OwnSession> 
+                        <OwnSession></OwnSession>
                     </>
                 ) : (
                     <>
-                    
+                        <SponsoredSession></SponsoredSession>
                     </>
                 )}
                 <Center>
